@@ -14,6 +14,10 @@ Do consumers in different countries get warned about the same dangerous product 
 | Ajeya Kumara Karthikeya Bandarupalli | SE24UMCS038 |
 | Tanish Reddy Banswada | SE24UMCS055 |
 
+## Research paper
+
+The final paper is [`paper/The_Global_Recall_Gap_Research_Paper.pdf`](paper/The_Global_Recall_Gap_Research_Paper.pdf).
+
 ## Run the notebook in Colab
 
 Click the **Open In Colab** badge above, then choose **Runtime → Run all**. The notebook downloads the data from this repository by itself and reproduces every table and figure in the paper in about ten minutes. The same notebook is also kept in this repository at `notebook/recall_gap.ipynb`.
@@ -29,6 +33,7 @@ data/raw/eu/eu_YYYY_search.xml.gz        EU Safety Gate XML exports, one per yea
 data/processed/*.csv.gz                  processed tables written by the notebook (see DATA_CARD.md)
 data/annotations/*.csv                   hand-annotated samples of predicted matches
 notebook/recall_gap.ipynb                the full pipeline, with outputs
+paper/The_Global_Recall_Gap_Research_Paper.pdf   the final research paper
 DATA_CARD.md                             collection method, fields, limitations, licences
 ```
 
