@@ -1,6 +1,6 @@
 # The Global Recall Gap: dataset and notebook
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/AKSAATHWIK/EDS-Project/blob/main/notebook/recall_gap.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1JZ8-2DHK-XNAq6j4tNKG4O6_A68cFEi0?usp=sharing)
 
 Do consumers in different countries get warned about the same dangerous product at the same time? This repository holds the dataset and the Colab notebook for our CS5113 *Essentials of Data Science* project. The project links consumer-product recalls across the **United States** (CPSC), **Canada** (Health Canada) and the **European Union** (Safety Gate), then measures how many days apart each country warned consumers.
 
@@ -16,7 +16,7 @@ Do consumers in different countries get warned about the same dangerous product 
 
 ## Run the notebook in Colab
 
-Click the **Open In Colab** badge above, then choose **Runtime → Run all**. The notebook downloads the data from this repository by itself and reproduces every table and figure in the paper in about 12 minutes.
+Click the **Open In Colab** badge above, then choose **Runtime → Run all**. The notebook downloads the data from this repository by itself and reproduces every table and figure in the paper in about ten minutes. The same notebook is also kept in this repository at `notebook/recall_gap.ipynb`.
 
 ## Contents
 
