@@ -4,8 +4,19 @@
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1JZ8-2DHK-XNAq6j4tNKG4O6_A68cFEi0?usp=sharing)
 [![Paper](https://img.shields.io/badge/paper-PDF-003d70)](paper/The_Global_Recall_Gap_Research_Paper.pdf)
+[![Demo video](https://img.shields.io/badge/demo-YouTube-red)](https://www.youtube.com/watch?v=1NVnYA3uIIs)
 
 CS5113 Essentials of Data Science · Final Project · Mahindra University, Hyderabad · November 2026
+
+## Demo video
+
+<p align="center">
+<a href="https://www.youtube.com/watch?v=1NVnYA3uIIs"><img src="https://img.youtube.com/vi/1NVnYA3uIIs/hqdefault.jpg" width="70%" alt="Watch the demo video on YouTube"></a>
+</p>
+
+**[Watch the 11-minute demonstration on YouTube](https://www.youtube.com/watch?v=1NVnYA3uIIs).** All five of us walk through the problem, the dataset, the method, a live run of the notebook, the results and the key findings.
+
+## Team
 
 | Name | Roll number |
 |---|---|
@@ -14,11 +25,6 @@ CS5113 Essentials of Data Science · Final Project · Mahindra University, Hyder
 | Taran Reddy Rondla | SE24UMCS024 |
 | Ajeya Kumara Karthikeya Bandarupalli | SE24UMCS038 |
 | Tanish Reddy Banswada | SE24UMCS055 |
-
-## Demo video
-
-<!-- VIDEO-LINK -->
-The demonstration video will be linked here.
 
 ## Contents
 
