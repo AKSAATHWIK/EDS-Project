@@ -1,0 +1,1002 @@
+% =====================================================================
+%  The Global Recall Gap -- CS5113 Essentials of Data Science
+%  Compile on Overleaf with pdfLaTeX (Menu -> Compiler: pdfLaTeX).
+%  Every number in this paper comes from notebook/recall_gap.ipynb.
+% =====================================================================
+\documentclass[10pt,twocolumn,a4paper]{article}
+
+% ---------- layout and fonts ----------
+\usepackage[a4paper,top=1.9cm,bottom=2.4cm,left=1.8cm,right=1.8cm,columnsep=0.75cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage{needspace}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage[authoryear,round]{natbib}
+
+% ---------- colour (headings, links; the figures carry the rest) ----------
+\definecolor{navy}{RGB}{0,61,112}
+\definecolor{teal}{RGB}{0,112,122}
+\usepackage[colorlinks=true,linkcolor=navy,citecolor=teal,urlcolor=teal]{hyperref}
+
+% ---------- headings in the style of AAAI/ICWSM papers ----------
+\setcounter{secnumdepth}{0}
+\titleformat{\section}{\normalfont\large\bfseries\filcenter\color{navy}}{}{0pt}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries\color{navy}}{}{0pt}{}
+\titleformat{\paragraph}[runin]{\normalfont\normalsize\bfseries}{}{0pt}{}
+\titlespacing*{\section}{0pt}{12pt plus 3pt minus 2pt}{6pt plus 2pt}
+\titlespacing*{\subsection}{0pt}{9pt plus 2pt minus 2pt}{4pt plus 1pt}
+\titlespacing*{\paragraph}{0pt}{5pt plus 1pt}{0.9em}
+
+% let floats share pages with text, and never make a float page that is mostly empty
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{5}
+\setcounter{dbltopnumber}{3}
+
+\captionsetup{font=small,labelsep=colon,skip=5pt}
+\captionsetup[table]{position=bottom}
+\setlist{itemsep=2pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.1}
+\pagestyle{plain}
+\newcommand{\lag}{\ensuremath{|\mathrm{lag}|}}
+
+\newcommand{\papertitle}{The Global Recall Gap}
+\newcommand{\papersubtitle}{Linking Product Recalls Across Borders to Measure Delays in Consumer Safety Warnings}
+\newenvironment{paperabstract}{\begin{center}\large\bfseries Abstract\end{center}\vspace{-6pt}\begin{quote}\small}{\end{quote}}
+
+\begin{document}
+
+% BEGIN-FRONTMATTER
+\twocolumn[{%
+\begin{center}
+{\small\itshape CS5113 Essentials of Data Science \textperiodcentered{} Final Project Report \textperiodcentered{} Mahindra University, November 2026}\\[18pt]
+{\fontsize{15}{19}\selectfont\bfseries \papertitle:\\[1pt] \papersubtitle\par}
+\vspace{14pt}
+\begin{tabular}{ccc}
+\textbf{Krishna Saathwik Adurthi} & \textbf{Manan Gupta} & \textbf{Taran Reddy Rondla}\\
+{\small SE24UMCS005} & {\small SE24UMCS007} & {\small SE24UMCS024}\\
+{\small\itshape Mahindra University, Hyderabad} & {\small\itshape Mahindra University, Hyderabad} & {\small\itshape Mahindra University, Hyderabad}\\[8pt]
+\end{tabular}\\
+\begin{tabular}{cc}
+\textbf{Ajeya Kumara Karthikeya Bandarupalli} & \textbf{Tanish Reddy Banswada}\\
+{\small SE24UMCS038} & {\small SE24UMCS055}\\
+{\small\itshape Mahindra University, Hyderabad} & {\small\itshape Mahindra University, Hyderabad}\\
+\end{tabular}
+\end{center}
+\vspace{14pt}
+}]
+
+\begin{paperabstract}
+When a product turns out to be dangerous, each country's regulator announces a recall on its own register, and nothing in the public record says which notices describe the same product. We therefore know surprisingly little about whether consumers in different countries are warned at the same time. We assemble 3,761 recalls from the US Consumer Product Safety Commission, 2,947 Health Canada recalls scraped from two generations of web pages and 31,975 EU Safety Gate alerts, all published between 2015 and 2026. We treat cross-register matching as a supervised learning problem and take the labels from the registers themselves: 878 US recalls that the agency declared joint with Canada. A random forest over twelve interpretable similarity features reaches 0.964 F1 on recalls from 2023 to 2026 and, unlike strong baselines, declines to match when no partner exists. Applied to recalls that were never declared joint, it finds 410 high-confidence US--Canada matches, all 20 of a hand-checked sample being correct. We highlight three findings. First, coordination decides timing: declared joint recalls appear on the same day 88.5\% of the time, but undeclared matches only 6.3\% of the time, with a median gap of 26 days. Second, Canada is the later country in 318 of 384 matches with a gap, and the gap has not narrowed since 2015. Third, overlap with the EU is small, and where it exists a national European measure usually comes before the North American recall while the EU-wide alert follows it. We release the dataset and a reproducible notebook.
+\end{paperabstract}
+{\renewcommand{\thefootnote}{}\footnotetext{Data, code and notebook: \url{https://github.com/AKSAATHWIK/EDS-Project}}}
+% END-FRONTMATTER
+
+% =====================================================================
+\section{Introduction}
+
+Consumer products are made and sold across borders, but product safety is still enforced country by country. A charger assembled in Shenzhen can reach shops in Toronto, Chicago and Berlin in the same week, yet each of those markets has its own regulator, which investigates hazards, negotiates with firms and publishes recalls on its own schedule \citep{oecd2018effectiveness}. For most people the recall notice is the only way to learn that something in their home can burn, choke, poison or injure them. When the same product is recalled weeks apart in two neighbouring countries, people on the slower side of the border keep using it without a warning that already exists elsewhere.
+
+Our data contain many such cases. Health Canada recalled the Delta UV EA-4H-10 ultraviolet sanitiser, a fire hazard fitted to swim spas, in June 2019; the United States recalled the same model in December 2020, 541 days later. In the other direction, the US recalled the bench seating of Sauna360's Tylö Halmstad and Kiruna saunas in October 2025, and Canada followed almost a year later. Cases like these raise a question that, to our knowledge, has not been answered systematically: across all recalls, how far apart are such warnings, and which country tends to act first?
+
+Prior work on recall timing has focused on cars, where every campaign carries a manufacturer code that makes the same recall easy to find in several countries \citep{jibp2024liability}. Research on consumer products has instead studied how firms and buyers respond to recalls within one country \citep{freedman2012recalls,beamish2008toy}, and international efforts such as the OECD GlobalRecalls portal gather notices without linking them \citep{oecd2020globalrecalls}. The obstacle is practical. Consumer-product registers share no identifiers: barcodes appear in only 6\% of US recalls, and the US model-number field is empty in every record. The same product is often listed under the manufacturer's name in one country and under the importer's or retailer's name in another. The open data are incomplete as well. The Canadian bulk file has no recall dates, brands or models, and the older links between the US and Canadian agencies point to a retired website whose identifiers no longer match the current ones.
+
+In this paper we build the missing link. We collect the three registers ourselves, scraping every Canadian recall page and parsing a decade of EU exports, and we frame cross-register matching as a supervised learning problem. The labels come from the data: when the US agency announces a recall jointly with Health Canada it says so in the notice, which gives us 878 known pairs without any manual labelling. Because these labels are a convenience sample rather than a random one, we design the evaluation to resist optimistic conclusions, and we check the final matches by hand. With the registers linked, we ask:
+
+\begin{itemize}[leftmargin=1.1em]
+\item \textbf{RQ1. Linking recalls across registers.} Can recalls of the same product be matched automatically across national registers, and which signals make this possible?
+\item \textbf{RQ2. The size of the warning gap.} Once recalls are linked, how many days apart are consumers in two countries warned, and which country is usually first?
+\item \textbf{RQ3. Where the gap is largest.} Do delays differ between coordinated and uncoordinated recalls, and across product categories, hazards, countries of manufacture and years?
+\item \textbf{RQ4. Overlap with Europe.} How many North American recalls also appear as EU Safety Gate alerts, and with what delays?
+\end{itemize}
+
+We find that recalls can be linked reliably with a small, interpretable model, whose main strength lies less in extra accuracy than in knowing when to decline a match. Coordination turns out to decide timing almost entirely. Declared joint recalls are published on the same day, while the same product recalled without coordination appears a median of 26 days apart, usually with Canada as the later country. Children's products and choking hazards are the exception, and the gap shows no sign of closing over the decade we study. In Europe, a national authority often acts before North America, but the EU-wide public alert typically follows weeks later.
+
+This paper makes three main contributions: (1) a new linked dataset of US, Canadian and EU recalls, built by scraping, parsing and resolving retired links, which we release together with hand-checked samples; (2) a matching approach that learns from agency declarations, with an evaluation designed for this setting that includes a time-based split, an explicit leakage check and a new abstention test, and with direct measurements of how prior shift and tail errors affect the results; and (3) the first quantitative estimates of how far apart consumers in the US, Canada and the EU are warned about the same product, broken down by category, hazard, origin and year.
+
+% =====================================================================
+\section{Related Work}
+
+\subsection{Timing and Coordination of Product Recalls}
+Much of what is known about how quickly firms recall products comes from the automobile industry. \citet{jibp2024liability} compare 569 vehicle recalls issued between 2003 and 2019 in the United States, the United Kingdom, Germany and Australia. Using survival analysis, they find that recalls come sooner in countries whose safety rules include consumer liability. Their unit of analysis is a manufacturer's campaign, which standard campaign codes make easy to follow across markets. Consumer products have no such codes, and research on them has looked at recalls within a single market instead. \citet{freedman2012recalls} show that the 2007 toy recalls in the United States reduced sales not only for the firms involved but across the whole industry, and \citet{beamish2008toy} argue that most of those recalls stemmed from design flaws attributable to brand owners rather than from manufacturing failures in China.
+
+At the international level, the OECD has studied how recall effectiveness can be improved across countries \citep{oecd2018effectiveness}, and it runs the GlobalRecalls portal, which gathers notices from about 47 jurisdictions and classifies products with GS1 codes \citep{oecd2020globalrecalls}. US and Canadian regulators also announce many recalls jointly and say so in their notices. None of these efforts, however, measures how far apart the same product is recalled in different countries.
+
+\subsection{Linking Records Without Shared Identifiers}
+Deciding whether two records describe the same real-world entity is a long-standing problem, first formalised in probabilistic terms by \citet{fellegi1969theory}. Modern entity-matching systems use an inexpensive blocking step to propose candidate pairs and then classify the pairs with a learned matcher, a workflow that Magellan made systematic \citep{konda2016magellan}. Deep learning models such as DeepMatcher \citep{mudgal2018deep} and the pre-trained language-model matcher Ditto \citep{li2020ditto} achieve state-of-the-art results on product benchmarks, but they rely on thousands of labelled pairs. With fewer than a thousand positive pairs, we instead use tree ensembles \citep{breiman2001random} over interpretable similarity features \citep{pedregosa2011scikit}. Such models train in seconds and can be inspected feature by feature, which matters when the goal is to understand the matches as well as to make them.
+
+\subsection{Labels Found in the Data}
+Using agency declarations as labels saves months of annotation, but it brings two known risks. The first is leakage, in which a feature reflects how the labels were produced rather than the property of interest \citep{kaufman2012leakage}. Declared joint recalls are published on the same day, so the gap between two recall dates would be a leaky feature in our setting. The second is prior shift. Labelled pairs exist only for recalls that have a partner, so when a classifier is applied to recalls that mostly do not, the base rate of true matches falls and probabilities tuned on the training data become too generous \citep{saerens2002adjusting}. We measure both effects directly rather than assuming them away.
+
+Table~\ref{tab:related} summarises how our study relates to the closest prior work. To our knowledge, it is the first to link consumer-product recalls across national registers at the level of the individual product and to measure the time between the resulting warnings.
+
+\begin{table*}[!t]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lXXX@{}}
+\toprule
+Work & Domain and registers & Same-product linking & Cross-country timing \\
+\midrule
+\citet{jibp2024liability} & vehicles; US, UK, Germany, Australia & via manufacturer campaign codes & yes (time to recall) \\
+\citet{freedman2012recalls} & toys; US & no & no \\
+\citet{beamish2008toy} & toys; US & no & no \\
+\citet{oecd2018effectiveness,oecd2020globalrecalls} & consumer products; about 47 jurisdictions & aggregation without matching & no \\
+This work & consumer products; US, Canada, EU & learned matcher with 12 features & yes (lag per matched product) \\
+\bottomrule
+\end{tabularx}
+\caption{How this study relates to the closest prior work.}
+\label{tab:related}
+\end{table*}
+
+% =====================================================================
+\section{Dataset}
+
+All data were collected on 28 November 2026 from public sources (Table~\ref{tab:sources}). This section describes how each register was collected and cleaned, how the three were brought into a common format and where the training labels come from.
+
+\begin{table*}[!t]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lXX@{}}
+\toprule
+Register & Records used & Collection method \\
+\midrule
+US CPSC & 3,761 recalls 2015--2026 (10,098 since 1973) & official REST API returning JSON \\
+Health Canada & 2,947 consumer-product recalls updated since 2015, out of 34,438 notices of all kinds & open-data index (JSON) plus scraping of every consumer-product recall page \\
+EU Safety Gate & 31,975 alerts 2015--2026; 27,026 after excluding motor vehicles & ``Export to XML'' on the public search page, one export per publication year \\
+\bottomrule
+\end{tabularx}
+\caption{The three registers used in this study.}
+\label{tab:sources}
+\end{table*}
+
+\subsection{United States}
+The CPSC publishes its recalls through a public REST API\footnote{\url{https://www.saferproducts.gov/RestWebServices/Recall}} that returns every recall since 1973 in a single request, 10,098 records in about 28\,MB of JSON. We keep the 3,761 recalls dated 2015 or later and use the recall number and date, the title and description, product names and types, barcodes, hazard descriptions, countries of manufacture and the links to partner agencies listed under ``in conjunction with''. Two properties of this register shape everything that follows. The model-number field is empty in every record, so model numbers have to be extracted from free text, and only 6.0\% of recalls list a barcode.
+
+\subsection{Canada}
+Health Canada's open-data index\footnote{\url{https://recalls-rappels.canada.ca}} lists 34,438 notices from nine organisations, covering vehicles, food and medical devices as well as consumer products. Of these, 5,240 concern consumer products, and 2,947 were last updated in 2015 or later. Each index record has only a title, a link, a product name, an issue, a category and a last-updated date; it has no recall date, brand, model, barcode or company. We therefore visited all 2,947 recall pages. The scraper ran three workers with a 0.6-second pause between each worker's requests, backed off when the server was busy and identified itself with a generic research user agent. The full scrape took about 35 minutes and retrieved every page.
+
+The site uses two page designs, described in Appendix~\ref{app:parsing}. The 1,323 newer pages keep their details in collapsible boxes labelled ``Brand(s)'', ``Background'' and ``Details''. The 1,624 older pages open with a short list (``Starting date'', ``Posting date'', ``Subcategory'') followed by sections such as ``Product description'', ``Hazard identified'' and ``Place of origin''. Our first parser understood only the newer design and silently produced no recall date for 55\% of the pages, which later code then discarded. We caught the problem only because we tracked how many pages had each field rather than simply counting rows. The final parser handles both designs, and every page now has a date (Table~\ref{tab:cacoverage}). A separate brand field exists only on the newer pages; for the older ones the brand is taken from the title.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Field & Older & Newer & All \\
+\midrule
+recall / starting date & 100.0\% & 100.0\% & 100.0\% \\
+brand (explicit field) & 0.0\% & 66.0\% & 29.6\% \\
+companies & 97.4\% & 99.8\% & 98.5\% \\
+place of origin & 97.4\% & 97.3\% & 97.3\% \\
+barcode & 35.8\% & 29.6\% & 33.1\% \\
+model-number token & 47.6\% & 53.4\% & 50.2\% \\
+says ``joint recall with US CPSC'' & 31.8\% & 27.2\% & 29.8\% \\
+\midrule
+number of pages & 1,624 & 1,323 & 2,947 \\
+\bottomrule
+\end{tabular}
+\caption{Share of Canadian pages with each parsed field, by page design.}
+\label{tab:cacoverage}
+\end{table}
+
+\subsection{European Union}
+Safety Gate is the EU's rapid alert system for dangerous non-food products across 30 European countries.\footnote{\url{https://ec.europa.eu/safety-gate-alerts}} Its public search page exports results to XML in batches of up to 5,000 alerts, so we exported one file per publication year, with 2021 and 2022 together. Each record gives the case number and publication date; the product's category, name, brand, model, batch and barcode; the type of risk and a description of the danger; the measures taken and the dates they came into force; and the notifying and origin countries. The exports contain unescaped ampersands that make them invalid XML, so the parser repairs these before reading.
+
+We keep one row per case with its earliest publication date, which gives 31,975 alerts. A corrected alert that is published again carries a later date, so we flag the 1.2\% of alerts whose publication year differs from the year in their case number. Excluding 4,932 motor-vehicle alerts leaves 27,026 alerts from 2015 onwards. Most of them come from market surveillance, where inspectors find non-compliant and often unbranded products, rather than from companies recalling their own goods. As we show later, this difference matters.
+
+\subsection{A Common Format}
+We reduce the three registers to the same fields using the rules in Appendix~\ref{app:parsing}. Barcodes are kept as strings of 11 to 14 digits with leading zeros removed, so that the UPC and EAN forms of one code compare as equal. Model numbers are upper-case tokens of 4 to 20 characters containing both a letter and a digit, after we discard strings that merely look like model numbers, such as units (``120V''), coin batteries (``CR2032''), years and the company's own name. US titles are split into a company and a product phrase using their usual pattern, ``\emph{X} Recalls \emph{Y} Due to\ldots''. Canadian titles follow ``\emph{Y} recalled due to\ldots'', and EU alerts already have separate brand and product fields. We also record hazard keywords and the country of manufacture.
+
+\subsection{Labels Found in the Data}
+Of the US recalls since 2015, 1,001 (26.6\%) link to at least one notice from a partner agency. Most of these links lead to Health Canada, 540 of them to its retired website and 370 to its current recalls site; the rest lead to Transport Canada's vehicle database (82) and to Mexico's consumer agency (39), which we set aside. The retired links hide a trap. Their numeric identifiers look like current notice numbers but are not, and matching them naively pairs a furniture recall with a Volkswagen vehicle recall. We instead followed every retired link to the page it now redirects to, and all 540 resolved.
+
+Of the 912 links to Health Canada, 878 point to a consumer-product recall that we scraped. These declared joint pairs are our labels. Separately, 877 Canadian pages (29.8\%) state themselves that the recall was joint with the US CPSC. We keep this second signal for validation rather than training, which gives us an independent check on the model later.
+
+\subsection{A First Look at the Data}
+Table~\ref{tab:coverage} and Figures~\ref{fig:eda} and~\ref{fig:categories} give an overview of the registers. Barcodes are rare in the US, more common in Canada and most common in the EU. Household items are by far the largest Canadian category, and most US recalls concern products made in China. US recalls rose sharply in 2025 and 2026, to 420 and 530 a year against roughly 300 before, while Canadian numbers stayed flat (Appendix Table~\ref{tab:years}). Over the same period the share of US recalls with a declared Canadian twin fell from about 30\% in 2015--2018 to about 10\% in 2026. One plausible reason is the growing number of recalls for products sold through online marketplaces, a question we leave to future work.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & US & Canada & EU (non-vehicle) \\
+\midrule
+records & 3,761 & 2,947 & 27,026 \\
+has barcode & 6.0\% & 33.1\% & 46.4\% \\
+has model number & 53.2\% & 50.2\% & 72.0\% \\
+has explicit brand & -- & 29.6\% & 81.5\% \\
+declares a partner & 26.6\% & 29.8\% & n/a \\
+\bottomrule
+\end{tabular}
+\caption{Coverage of the main matching fields in each register, 2015--2026.}
+\label{tab:coverage}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig1_recalls_per_year.png}
+\caption{Left: consumer-product recalls per year in each register. Right: share of US recalls with a declared Canadian twin.}
+\label{fig:eda}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig2_categories_origins.png}
+\caption{Left: Canadian recalls by category (top 12). Right: US recalls by country of manufacture (top 10).}
+\label{fig:categories}
+\end{figure*}
+
+% =====================================================================
+\section{Methodology}
+
+\subsection{Problem Formulation}
+Let $U$ be the set of US recalls and $C$ the set of Canadian recalls, each with a date $d(\cdot)$ and some text. For a pair $(u,c)$ we want to decide whether both notices recall the same product, written $y(u,c)=1$. The method has four stages. Blocking first cuts $U\times C$ down to a short list of candidates. Each candidate pair is then described by a set of features, a classifier estimates the probability $p(u,c)$ that the pair is a match, and pairs above a threshold are accepted so that each recall is used at most once. For accepted pairs we study $\mathrm{lag}(u,c)=d(c)-d(u)$ in days, so that a positive value means that Canada warned later.
+
+\subsection{Candidate Generation}
+For each $u$ we consider every $c$ dated within 730 days of it and compute
+\begin{equation}
+b(u,c)=\tfrac12\,s_{\mathrm{title}}(u,c)+\tfrac12\,s_{\mathrm{desc}}(u,c),
+\end{equation}
+where $s_{\mathrm{title}}$ is the token-set similarity between the ``company and product'' strings, scaled to lie between 0 and 1, and $s_{\mathrm{desc}}$ is the cosine similarity between character 3- to 5-gram TF-IDF vectors of the two product descriptions. The short list for $u$ contains its ten highest-scoring Canadian recalls, together with any recall that shares a barcode with $u$ or a model number that appears in no more than three recalls of each register. This gives 37,628 candidate pairs, about ten per US recall.
+
+\subsection{Pair Features}
+Each candidate pair is described by the twelve features in Table~\ref{tab:features}, grouped into six families. Two of them are ranks, giving the position of $c$ among the candidates for $u$ by title similarity and by description similarity. Ranks capture whether a candidate is the best one available, and this turns out to be a strong signal. We deliberately leave out the gap between the two dates, for reasons explained below.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\begin{tabularx}{\columnwidth}{@{}lX@{}}
+\toprule
+Feature & Definition \\
+\midrule
+title\_set & token-set ratio of ``company + product'' strings \\
+title\_sort & token-sort ratio of the same strings \\
+title\_partial & partial ratio of the same strings \\
+title\_rank & rank of $c$ among $u$'s candidates by title\_set \\
+company & partial ratio of US company vs.\ Canadian brand, companies and title \\
+desc\_cos & TF-IDF cosine similarity of descriptions \\
+desc\_rank & rank of $c$ among $u$'s candidates by desc\_cos \\
+model\_shared & number of shared rare model tokens \\
+model\_jacc & Jaccard overlap of the model-token sets \\
+barcode & 1 if a normalised barcode is shared \\
+hazard\_jacc & Jaccard overlap of hazard keywords \\
+origin\_match & 1 if countries of manufacture agree, 0 if not, 0.5 if unknown \\
+\bottomrule
+\end{tabularx}
+\caption{The twelve pair features, in six groups: title, company, description, model number, barcode, and hazard and origin.}
+\label{tab:features}
+\end{table}
+
+\subsection{Models and Decision Thresholds}
+For each US recall with a declared Canadian twin, the twin is a positive example and every other candidate a negative one. US recalls without a declared twin are left out of training, because some of them have a real but undeclared twin that would be mislabelled as negative. We compare logistic regression, a random forest and histogram-based gradient boosting. Their settings were fixed in advance (Appendix Table~\ref{tab:hyper}), so that the comparison does not simply reward whichever model received the most tuning.
+
+Each model's decision threshold is the one that maximises F1 on out-of-fold predictions from the training years. These come from five-fold cross-validation grouped by US recall, so that no recall appears on both sides of a split. We learned the importance of this step the hard way: thresholds chosen on in-sample predictions fail badly for boosted trees, whose training probabilities sit almost entirely at 0 or 1.
+
+\subsection{Guarding Against Leakage}
+Declared joint recalls are announced on the same day 88.5\% of the time. A model allowed to see the date gap therefore learns that ``same day'' means ``same product''. That rule scores well on the labelled data, but it systematically rejects the delayed matches that are the whole point of this study. Our main model therefore excludes the date gap, and an ablation measures what including it would do.
+
+\subsection{An Abstention Test}
+Every labelled test recall has a partner, which flatters any method that always picks a candidate. In practice, however, most US recalls have no Canadian twin. For each test recall we therefore remove its true twin or twins, $T(u)$, from its candidate set $\mathcal{C}(u)$ and record whether the method still accepts one of the remaining candidates:
+\begin{equation}
+\mathrm{AFR}=\frac{1}{|U_{\mathrm{test}}|}\sum_{u\in U_{\mathrm{test}}}\mathbf{1}\!\left[\exists\,c\in\mathcal{C}(u)\setminus T(u):\hat y(u,c)=1\right].
+\end{equation}
+This abstention false-match rate should be as low as possible, since an ideal method would decline to match.
+
+\subsection{Measuring the Lag}
+The best model is retrained on all labelled pairs, with its threshold again chosen out-of-fold, and applied to the candidates of the 2,884 US recalls without a declared twin. Canadian notices that already belong to a declared pair are excluded, and pairs above the threshold are accepted in order of decreasing probability so that each recall is used only once.
+
+We compare four groups of pairs: the declared joint pairs; the predicted pairs whose Canadian page itself says ``joint''; the predicted undeclared pairs with a probability of at least 0.9; and all predicted undeclared pairs. Medians are reported with 95\% bootstrap confidence intervals \citep{efron1979bootstrap}. A one-sided Mann--Whitney $U$ test \citep{mann1947test} compares \lag{} between groups, and a two-sided sign test asks whether Canada is later more often than the US.
+
+\subsection{Validating the Matches by Hand}
+True twins are far rarer among undeclared recalls than among the labelled ones, so we expected a threshold tuned on labelled data to be too generous on the population we actually care about \citep{saerens2002adjusting}. Rather than trusting the model's probabilities, we measured precision by hand. Using a fixed random seed, we drew twenty predicted matches from each of three probability bands (at least 0.9, from 0.7 to 0.9, and below 0.7) and estimated overall precision as the average of the band precisions, weighted by the number of predicted matches in each band.
+
+A pair counted as correct only if both notices recalled the same product line for the same defect. Similar products sold under different brands counted as different, while regional variants of one model counted as the same. Each pair was judged twice, first from the titles and then against the full record text, including descriptions, model, serial and article numbers, barcodes and companies. The labelling was carried out with AI assistance, as noted in the Acknowledgments. We report exact Clopper--Pearson intervals \citep{clopper1934use}.
+
+\subsection{Extending to Europe}
+We apply the US--Canada model to US--EU and Canada--EU candidate pairs without retraining, mapping the EU fields onto the matcher's inputs as shown in Appendix Table~\ref{tab:eumap}. Because EU alerts are written differently from the training data, we accept only matches with a probability of at least 0.9 and estimate their precision from forty hand-checked pairs. We take the Safety Gate publication date as the date of the EU warning and, as a robustness check, also use the date on which the first national measure came into force.
+
+% =====================================================================
+\section{Experiments}
+
+We split the data by time. The models are trained on US recalls from 2015 to 2022, giving 6,112 candidate pairs (605 of them matches) for 611 recalls, and tested on recalls from 2023 to 2026, with 2,665 pairs (266 matches) for 266 recalls. This mirrors how such a model would be used in practice, trained on past recalls and applied to new ones.
+
+We compare the models with four simple baselines. The first never predicts a match, and the second accepts a pair only when the barcodes agree. The third uses a title-similarity threshold tuned on the training years. The fourth always picks the most similar candidate by blocking score and so predicts exactly one match for every recall, which makes it a strong baseline on labelled data.
+
+For every method we report precision, recall and F1 at the chosen threshold, together with the area under the precision--recall curve (PR-AUC). We also report top-1 accuracy, which asks whether the best-scored candidate is the true twin, and the abstention false-match rate. For the random forest we add the confusion matrix and the permutation importance of each feature, measured as the drop in PR-AUC when that feature is shuffled and averaged over ten repeats. In the ablations we remove each feature group in turn, train on each group alone and add the date gap back in to test for leakage.
+
+Everything runs in Python 3.14 with pandas, NumPy, SciPy, scikit-learn, RapidFuzz, BeautifulSoup, defusedxml and matplotlib on an ordinary laptop, with all random seeds fixed at 13. The Canadian scrape takes about 35 minutes, and the full analysis, including the EU extension and fourteen ablation settings, takes about ten.
+
+% =====================================================================
+\section{Results}
+
+\subsection{Linking Recalls Across Registers (RQ1)}
+
+\paragraph{Blocking}
+Candidate generation loses very little (Table~\ref{tab:blocking}). For 94.4\% of labelled US recalls the declared twin is the single best candidate, and for 99.0\% it is among the top three. With ten candidates plus those added through barcodes and model numbers, 99.2\% of twins survive; the remaining 0.8\% are out of reach for any classifier. Only fifteen recalls gained candidates beyond the top ten through barcodes or model numbers, a first sign that identifiers play a small role in this problem.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Candidates kept & Twin kept & Recall \\
+\midrule
+top 1 & 828/877 & 0.944 \\
+top 2 & 859/877 & 0.979 \\
+top 3 & 868/877 & 0.990 \\
+top 5 & 869/877 & 0.991 \\
+top 10 & 870/877 & 0.992 \\
+top 10 + barcode/model & 870/877 & 0.992 \\
+\bottomrule
+\end{tabular}
+\caption{Blocking recall: share of labelled US recalls whose declared twin survives candidate generation.}
+\label{tab:blocking}
+\end{table}
+
+\paragraph{Matching}
+Table~\ref{tab:results} compares the baselines with the three models. Barcodes are perfectly precise but find only 4\% of the twins, and title similarity alone reaches an F1 of 0.750. Picking the most similar candidate matches the random forest on F1, but only because every labelled test recall is guaranteed a partner. Once the twin is removed, that baseline is wrong every single time. All three trained models, in contrast, combine high precision with the ability to decline a match. The random forest does best on precision (0.977), on PR-AUC (0.989) and on the abstention test, where it wrongly claims a match for only 2.3\% of recalls, so we use it for everything that follows. At its threshold of 0.73 it finds 253 of the 266 test matches, with six false matches, thirteen misses and 2,393 correct rejections, and its precision--recall curve lies above the title baseline everywhere (Figure~\ref{fig:pr}).
+
+\begin{table*}[!t]
+\centering\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Method & Precision & Recall & F1 & PR-AUC & Top-1 acc. & Abstain $\downarrow$ \\
+\midrule
+never match & 0.000 & 0.000 & 0.000 & 0.100 & 0.083 & 0.000 \\
+exact barcode & 1.000 & 0.041 & 0.079 & 0.137 & 0.120 & 0.000 \\
+title similarity & 0.794 & 0.711 & 0.750 & 0.802 & 0.868 & 0.135 \\
+most similar candidate & 0.966 & 0.966 & 0.966 & 0.959 & 0.966 & 1.000 \\
+\midrule
+logistic regression & 0.930 & 0.951 & 0.941 & 0.980 & 0.974 & 0.068 \\
+\textbf{random forest} & \textbf{0.977} & 0.951 & 0.964 & \textbf{0.989} & 0.966 & \textbf{0.023} \\
+gradient boosting & 0.952 & 0.970 & 0.961 & 0.975 & 0.966 & 0.049 \\
+\bottomrule
+\end{tabular}
+\caption{Matching on the 2023--2026 test set. ``Abstain'' is the share of recalls still matched after their true twin is removed (lower is better).}
+\label{tab:results}
+\end{table*}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig3_pr_curves.png}
+\caption{Precision--recall curves on the 2023--2026 test set.}
+\label{fig:pr}
+\end{figure}
+
+\paragraph{Ablations}
+The ablations in Table~\ref{tab:ablation} and Figure~\ref{fig:ablation} show where the signal lies. Most of it comes from the product description. Without the description features, F1 falls from 0.964 to 0.877 and the abstention test fails six times as often, while a model given only the description features gets almost all the way, with an F1 of 0.961. The other groups add little accuracy on top of the description, but they help the model turn down bad candidates; without the company feature, for instance, false claims in the abstention test double. Model numbers are precise when they exist (0.922) but too rare to find most matches, with a recall of 0.489 on their own. Adding the date gap raises the test F1 to 0.983. It does so only because the test matches are same-day joint recalls, which is exactly why we leave it out.
+
+\begin{table*}[!t]
+\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Setting & Precision & Recall & F1 & PR-AUC & Abstain $\downarrow$ \\
+\midrule
+all features & 0.977 & 0.951 & 0.964 & 0.989 & 0.023 \\
+without title & 0.973 & 0.947 & 0.960 & 0.984 & 0.026 \\
+without company & 0.956 & 0.970 & 0.963 & 0.989 & 0.045 \\
+without description & 0.832 & 0.929 & 0.877 & 0.953 & 0.147 \\
+without model number & 0.963 & 0.966 & 0.964 & 0.987 & 0.038 \\
+without barcode & 0.963 & 0.970 & 0.966 & 0.989 & 0.038 \\
+without hazard/origin & 0.977 & 0.951 & 0.964 & 0.987 & 0.023 \\
+\midrule
+only title & 0.834 & 0.850 & 0.842 & 0.879 & 0.162 \\
+only company & 0.605 & 0.801 & 0.689 & 0.549 & 0.286 \\
+only description & 0.952 & 0.970 & 0.961 & 0.974 & 0.049 \\
+only model number & 0.922 & 0.489 & 0.639 & 0.525 & 0.038 \\
+only barcode & 0.100 & 1.000 & 0.182 & 0.137 & 1.000 \\
+only hazard/origin & 0.367 & 0.812 & 0.505 & 0.387 & 0.515 \\
+\midrule
+all + date gap (leakage check) & 0.985 & 0.981 & 0.983 & 0.995 & 0.015 \\
+\bottomrule
+\end{tabular}
+\caption{Feature-group ablations for the random forest on the test set.}
+\label{tab:ablation}
+\end{table*}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig4_ablation.png}
+\caption{Change in test F1 when each feature group is removed (random forest).}
+\label{fig:ablation}
+\end{figure}
+
+\paragraph{What the model relies on}
+Permutation importance tells the same story (Table~\ref{tab:importance}, Figure~\ref{fig:importance}). The rank of a candidate's description among the other candidates matters far more than anything else: shuffling it lowers PR-AUC by 0.285, while the raw description and title similarities come a long way behind and the barcode adds nothing measurable. The weight on the rank features suggests that asking whether a candidate is the best one available works better than asking how similar a pair is in absolute terms. This makes intuitive sense, since descriptions of the same product vary in length and wording from one register to the other, but the true twin is usually still the closest match on offer.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Feature & Permutation drop & Impurity \\
+\midrule
+desc\_rank & 0.2849 $\pm$ 0.0266 & 0.363 \\
+desc\_cos & 0.0134 $\pm$ 0.0042 & 0.313 \\
+title\_partial & 0.0119 $\pm$ 0.0020 & 0.034 \\
+title\_rank & 0.0108 $\pm$ 0.0025 & 0.036 \\
+title\_set & 0.0095 $\pm$ 0.0027 & 0.026 \\
+origin\_match & 0.0041 $\pm$ 0.0026 & 0.034 \\
+title\_sort & 0.0021 $\pm$ 0.0008 & 0.010 \\
+hazard\_jacc & 0.0021 $\pm$ 0.0026 & 0.048 \\
+company & 0.0018 $\pm$ 0.0015 & 0.116 \\
+model\_shared & 0.0015 $\pm$ 0.0004 & 0.010 \\
+model\_jacc & 0.0005 $\pm$ 0.0003 & 0.011 \\
+barcode & 0.0000 $\pm$ 0.0000 & 0.000 \\
+\bottomrule
+\end{tabular}
+\caption{Permutation importance (drop in PR-AUC, mean $\pm$ s.d.\ over 10 repeats) and impurity importance of each feature.}
+\label{tab:importance}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/fig7_feature_importance.png}
+\caption{Permutation importance of the twelve features.}
+\label{fig:importance}
+\end{figure}
+
+\paragraph{Validation and prior shift}
+Of the 537 predicted undeclared matches, 462 have a probability of at least 0.9. Table~\ref{tab:annot} shows that precision falls steeply as the probability drops, the signature of prior shift. The model is well calibrated where a partner exists, but among undeclared recalls the tuned threshold of 0.55 lets in many look-alikes. Nearly all of the errors pair similar products from different brands, such as two unrelated zebra-blind recalls, two different smoke alarms, two infant walkers, or a Kidde alarm and an unbranded detector; Appendix~\ref{app:errors} lists every one.
+
+We also checked the twenty high-confidence matches with the most extreme lags against the full record text. Seventeen were correct (85\%, CI 62--97\%), and the three mistakes again paired different generic products sold online: two pool drain covers, two magnetic strategy games and two Montessori busy boards. Errors gather in the tails because a wrong match lands at a more or less random date, whereas correct matches cluster at short lags. The medians we report are therefore robust, but any single extreme lag should be checked before it is quoted.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Band & Correct & Precision [95\% CI] & Matches \\
+\midrule
+$p\ge0.9$ & 20/20 & 1.00 [0.83, 1.00] & 462 \\
+$0.7\le p<0.9$ & 8/20 & 0.40 [0.19, 0.64] & 47 \\
+$p<0.7$ & 1/20 & 0.05 [0.00, 0.25] & 28 \\
+\midrule
+weighted & 29/60 & 0.898 & 537 \\
+\bottomrule
+\end{tabular}
+\caption{Hand-checked precision of predicted undeclared US--Canada matches (20 per band; Clopper--Pearson 95\% CIs).}
+\label{tab:annot}
+\end{table}
+
+\subsection{How Far Apart Are the Warnings? (RQ2)}
+Table~\ref{tab:lag} and Figure~\ref{fig:lag} contain the central result. As a first check, the predicted matches whose Canadian page itself says ``joint'' behave exactly like the declared joint recalls: 83\% are announced on the same day and the median lag is zero. Since the model never saw this signal, the agreement supports both the model and the use of agency declarations as labels.
+
+The undeclared matches look very different. Only 6.3\% are announced on the same day and only 12.4\% within a week, and their \lag{} is far larger than that of joint recalls (Mann--Whitney $p\approx2\times10^{-175}$). Of the 384 high-confidence undeclared matches with a gap, Canada is the later country in 318 (83\%) and the US in 66 (sign test $p\approx10^{-40}$). The median gap is 26 days, and in 42\% of these matches Canada is more than a month behind.
+
+\begin{table*}[!t]
+\centering\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Group & $n$ & Same day & Within 7 d & CA later $>$30 d & US later $>$30 d & Median [95\% CI] & Median \lag \\
+\midrule
+declared joint (US link) & 878 & 88.5\% & 93.2\% & 1.1\% & 3.3\% & 0 [0, 0] & 0 \\
+predicted; Canadian page says joint & 53 & 83.0\% & 86.8\% & 3.8\% & 5.7\% & 0 [0, 0] & 0 \\
+predicted; undeclared, $p\ge0.9$ & 410 & 6.3\% & 12.4\% & 42.4\% & 9.8\% & 26 [22, 29] & 33 \\
+predicted; undeclared, all ($p\ge0.55$) & 484 & 5.8\% & 11.4\% & 41.1\% & 14.9\% & 23 [20, 27] & 35 \\
+\bottomrule
+\end{tabular}
+\caption{US--Canada recall lag in days (Canadian date minus US date).}
+\label{tab:lag}
+\end{table*}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig5_lag_hist.png}
+\caption{Distributions of the US--Canada recall lag, clipped to $\pm$365 days.}
+\label{fig:lag}
+\end{figure}
+
+\paragraph{Robustness to the threshold}
+The conclusion does not depend on where the threshold is set (Table~\ref{tab:sensitivity}). As the threshold rises, the share of matches in which the US is more than a month later falls from 14.9\% to 2.0\%, which fits the idea that the tail errors are wrong matches at random lags. The median, however, stays between 23 and 29 days throughout.
+
+\begin{table*}[!t]
+\centering\small
+\begin{tabular}{@{}rrrrrrr@{}}
+\toprule
+Threshold & $n$ & Same day & CA later $>$30 d & US later $>$30 d & Median [95\% CI] & Median \lag \\
+\midrule
+0.55 & 484 & 5.8\% & 41.1\% & 14.9\% & 23 [20, 27] & 35 \\
+0.70 & 456 & 6.1\% & 41.9\% & 11.8\% & 25 [21, 28] & 34 \\
+0.80 & 436 & 6.2\% & 42.4\% & 10.3\% & 26 [22, 28] & 33 \\
+0.90 & 410 & 6.3\% & 42.4\% & 9.8\% & 26 [22, 29] & 33 \\
+0.95 & 368 & 5.7\% & 43.2\% & 7.6\% & 27 [22, 29] & 32 \\
+0.99 & 244 & 6.1\% & 49.6\% & 2.0\% & 29 [28, 34] & 33 \\
+\bottomrule
+\end{tabular}
+\caption{Undeclared US--Canada matches at different probability thresholds.}
+\label{tab:sensitivity}
+\end{table*}
+
+\subsection{Where the Gap Is Largest (RQ3)}
+The gap varies considerably by product (Table~\ref{tab:category}). Children's products stand out: their median lag is zero, and only 13\% of them have Canada more than a month behind. Outdoor, sports, clothing and appliance recalls, by contrast, lag by about a month. By hazard, taken from the US title, choking and ingestion recalls move fastest (median 8 days), followed by electric shock (10 days, from only five cases), while fire and burn hazards, the largest group, lag by 29 days and lacerations by 32. Products made in China lag a little more than others, with a median of 28 days against 21.
+
+Over time we see no clear trend (Figure~\ref{fig:byyear}; Appendix Table~\ref{tab:byyear}). Yearly medians range from 13.5 to 33 days with overlapping intervals, and the three most recent years sit at the upper end of that range. There is, in other words, no sign that the gap is closing.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & $n$ & Median lag & CA $>$30 d \\
+\midrule
+\emph{By Canadian category} & & & \\
+Outdoor living & 14 & 33.5 & 57\% \\
+Sports and fitness & 26 & 33.5 & 54\% \\
+Clothing and accessories & 22 & 31.0 & 50\% \\
+Appliances & 14 & 30.5 & 50\% \\
+Electronics & 46 & 28.5 & 48\% \\
+Household items & 98 & 25.0 & 44\% \\
+Sports/fitness (older scheme) & 43 & 22.0 & 33\% \\
+Toys and games & 25 & 20.0 & 44\% \\
+Tools and electrical & 25 & 16.0 & 40\% \\
+Chemicals & 14 & 10.0 & 36\% \\
+Children's products & 15 & 0.0 & 13\% \\
+\midrule
+\emph{By primary hazard} & & & \\
+fire / burn & 149 & 29.0 & 48\% \\
+laceration / injury & 90 & 32.0 & 51\% \\
+fall / tip-over & 71 & 25.0 & 39\% \\
+choking / ingestion & 32 & 8.0 & 22\% \\
+strangulation / entrapment & 26 & 25.5 & 35\% \\
+chemical / lead & 18 & 27.0 & 44\% \\
+electric shock & 5 & 10.0 & 0\% \\
+other & 19 & 1.0 & 21\% \\
+\bottomrule
+\end{tabular}
+\caption{High-confidence undeclared matches by Canadian category ($n\ge8$) and by primary hazard in the US title.}
+\label{tab:category}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig8_lag_by_year.png}
+\caption{Median US--Canada lag by year of the US recall, with 95\% bootstrap confidence intervals.}
+\label{fig:byyear}
+\end{figure}
+
+\paragraph{Case studies}
+Table~\ref{tab:cases} lists the longest gaps in each direction that we confirmed against the full record text, through the same model, serial range, SKU or barcode. In these cases, buyers in one country waited between three months and a year and a half for a warning that had already been issued next door.
+
+\begin{table*}[!t]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lXllr@{}}
+\toprule
+Later & Product (evidence) & US recall & Canadian recall & Lag (d) \\
+\midrule
+Canada & Sauna360 Tylö Halmstad/Kiruna sauna bench seating (same models) & 2025-10-23 & 2026-10-13 & 355 \\
+Canada & New Age furniture tip-over restraint kits (same product) & 2024-01-11 & 2024-09-03 & 236 \\
+Canada & Casablanca ceiling fans, 43 models (identical model list) & 2015-12-17 & 2016-05-02 & 137 \\
+Canada & Gasaciods children's multi-purpose helmets & 2024-04-18 & 2024-08-29 & 133 \\
+Canada & Brookstone Big Blue Party wireless speakers & 2018-10-19 & 2019-02-25 & 129 \\
+Canada & Shop LC personal electric space heaters & 2022-02-10 & 2022-06-16 & 126 \\
+Canada & Ximi Vogue children's neck pillows (same barcodes) & 2020-04-30 & 2020-09-02 & 125 \\
+Canada & TRUBLUE iQ auto-belay devices (identical serial list) & 2024-06-20 & 2024-10-21 & 123 \\
+\midrule
+US & Delta UV EA-4H-10 pool UV generator (same model) & 2020-12-09 & 2019-06-17 & $-$541 \\
+US & Big Game Hunters Mud Kitchen brass taps (lead) & 2022-08-25 & 2021-06-08 & $-$443 \\
+US & Honda EU2200i portable generators (same model) & 2020-03-17 & 2019-04-11 & $-$341 \\
+US & Edwards 280-series mechanical heat detectors (same models) & 2020-06-17 & 2019-10-11 & $-$250 \\
+US & NICREW N21743 aquarium light remote (same model) & 2025-05-15 & 2024-09-11 & $-$246 \\
+US & Evenflo Pillo portable napper (same model 12132125) & 2020-01-29 & 2019-06-04 & $-$239 \\
+US & Harppa BHC001 convertible high chair (same model) & 2025-10-30 & 2025-04-11 & $-$202 \\
+\bottomrule
+\end{tabularx}
+\caption{Verified long-gap US--Canada cases among high-confidence undeclared matches.}
+\label{tab:cases}
+\end{table*}
+
+\subsection{Overlap with Europe (RQ4)}
+Applied without retraining, the model scored 37,620 US--EU and 29,494 Canada--EU candidate pairs and accepted 130 and 87 matches at a probability of 0.9 or more. Fewer than 1\% of EU alerts therefore correspond to a North American recall, which reflects the market-surveillance character of Safety Gate. Only five of the 217 matches share a barcode, even though barcodes are common in the EU data. Of forty hand-checked EU pairs, 33 were correct (82.5\%, CI 67--93\%). All seven mistakes paired different products of the same generic kind, such as magnetic balls, squishy toys, magnetic dartboards, reed diffusers, karaoke microphones and hoverboards, whose brands were missing or disagreed. The correct matches include the NVIDIA SHIELD tablet with an identical serial range, IKEA's BLÅVINGAD fishing game, Stanley travel mugs, the Fitbit Ionic, Petzl harnesses with identical model codes, Black Diamond carabiners, the BlendJet~2 blender and Fisher-Price soothers.
+
+The two EU dates tell different stories (Tables~\ref{tab:eu} and~\ref{tab:eumeasure}, Figure~\ref{fig:eu}). Publication on Safety Gate almost never coincides with the North American recall, happening on the same day in at most 1\% of cases. The typical distance is 42 days from the US recall and 57 from the Canadian one, and either side may come first: North America leads in 70 of 126 US pairs and in 50 of 83 Canadian pairs. Measured instead by the date the first national measure took effect, Europe is usually ahead, by a median of 35 days before the US and 31 before Canada, and in more than half of the matches the European measure comes over a month earlier. For products sold on both continents, then, a national authority in Europe often acts first, but the EU-wide public alert appears weeks later. The longest verified gaps reach about two years (Appendix Table~\ref{tab:eucases}); the Black Diamond Recon LT avalanche transceiver, for instance, was recalled in North America in April 2023 but reached Safety Gate only in April 2025. As in the US--Canada comparison, most of the largest raw gaps turned out to be wrong matches between generic products.
+
+\begin{table*}[!t]
+\centering\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Pair & $n$ & Same day & EU later $>$30 d & NA later $>$30 d & Median [95\% CI] & Median \lag \\
+\midrule
+US vs.\ EU & 126 & 0.8\% & 35.7\% & 24.6\% & 8 [$-$8, 18] & 42 \\
+Canada vs.\ EU & 83 & 0.0\% & 39.8\% & 27.7\% & 11 [1, 33] & 57 \\
+\bottomrule
+\end{tabular}
+\caption{North America vs.\ EU using the Safety Gate publication date (EU date minus North American date; republished alerts excluded; $p\ge0.9$).}
+\label{tab:eu}
+\end{table*}
+
+\begin{table*}[!t]
+\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Pair & $n$ with measure date & Median lag & Median \lag & EU measure later $>$30 d & EU measure earlier $>$30 d \\
+\midrule
+US vs.\ EU & 93 & $-$35 & 49 & 12.9\% & 58.1\% \\
+Canada vs.\ EU & 63 & $-$31 & 37 & 9.5\% & 52.4\% \\
+\bottomrule
+\end{tabular}
+\caption{Robustness check using the date the first national EU measure took effect instead of the publication date.}
+\label{tab:eumeasure}
+\end{table*}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig6_eu_lag_hist.png}
+\caption{EU publication date minus North American recall date for high-confidence matches (positive means the EU was later).}
+\label{fig:eu}
+\end{figure}
+
+Most of the matched EU alerts were raised by the United Kingdom (44, including Northern Ireland), Ireland (28), Poland (28), Spain (15), France (14), Germany (12) and Austria (11). The prominence of English-speaking markets fits products that are sold both in North America and in the UK and Ireland. By category, the matches are mostly toys (50, median 16.5 days), hobby and sports equipment (38, 6.5 days), electrical appliances (37, 16 days), protective equipment (18, 4 days) and childcare articles (17, 1 day).
+
+% =====================================================================
+\section{Analysis and Discussion}
+
+Recalls are the main channel through which consumers learn that a product is dangerous, yet the public record treats each country's recalls in isolation. By linking three registers at the level of the individual product, we can see how the timing of these warnings plays out across borders. Several patterns stand out.
+
+\paragraph{Coordination closes the gap}
+When the US and Canadian agencies coordinate a recall, consumers in both countries are warned on the same day almost nine times out of ten. When they do not, the same product is recalled a median of 26 days apart, and the difference between the two groups is overwhelming in statistical terms. The predicted matches whose Canadian page mentions a joint recall, a signal the model never saw, behave like the declared ones. This makes us confident that the contrast reflects coordination itself rather than an artefact of how the matches were found.
+
+\paragraph{Canada usually follows}
+In more than four out of five uncoordinated matches with a gap, Canada is the later country, which suggests that uncoordinated Canadian recalls tend to follow the US rather than happen alongside it. One possible explanation is that firms act first in their largest market and extend the recall to Canada afterwards; another is that Health Canada learns of some hazards from US announcements. Our data cannot tell these explanations apart, and the pattern is not universal, as the Delta UV and Honda generator cases show.
+
+\paragraph{Some products move together}
+The gap is close to zero for children's products and choking hazards, and about a month for outdoor, sports, clothing and appliance products and for fire and laceration hazards. A natural reading is that the stricter and more closely coordinated rules for products made for young children carry over into recall timing. The gap is slightly longer for products made in China, and it shows no sign of narrowing between 2015 and 2026, even as the number of US recalls has grown.
+
+\paragraph{Europe acts early but announces late}
+Fewer than one EU alert in a hundred corresponds to a North American recall, largely because Safety Gate is dominated by market-surveillance findings on products that never reach North American registers. Where the same product does appear on both continents, a national European measure often comes before the North American recall, but the EU-wide public alert follows it by weeks. For consumers who rely on Safety Gate, the warning can therefore arrive later than the regulatory action behind it.
+
+\paragraph{What the model learned}
+The signal for linking recalls lies mainly in the product description, and especially in whether a candidate is the closest one available. Barcodes, which one might expect to settle the question, are reported too rarely to matter. What the trained model adds over simple rules is less extra accuracy on labelled pairs than the ability to decline a match when no good partner exists, a property that a standard evaluation on labelled pairs would not have revealed.
+
+\paragraph{Implications for regulators}
+Because coordination is what separates same-day warnings from month-long gaps, extending joint announcements to more recalls would close most of the gap we measured. A requirement to include a GTIN or barcode in every recall notice would turn cross-border monitoring from a learning problem into a simple lookup; today only 6\% of US recalls carry one. Even without such identifiers, a model like ours could alert a regulator when a product recalled abroad has not yet been recalled at home.
+
+\paragraph{Lessons for similar data projects}
+Several lessons from this work apply beyond recalls. Checking how complete each field is matters more than counting rows, since a parser that silently drops half the dates passes every row count. Old identifiers that look like current ones should not be trusted until they are checked; here, following the redirects was the only safe option. When every labelled record has a partner, an evaluation should also test whether a method can decline to match, or it will reward methods that never do. A threshold tuned on labelled data needs to be checked again on the population it will be used on. Features that encode how labels were produced, such as the date gap here, can give the best test score and the most misleading results at the same time. Finally, errors live in the tails, so medians deserve more trust than extremes.
+
+\subsection{Limitations and Future Work}
+An important limitation is that dates do not mean exactly the same thing in each register. A US recall date, a Canadian starting date and a Safety Gate publication date mark related but different moments, and a recall missing in one country may simply mean the product was never sold there. We therefore measure lags only between recalls that exist in both registers, and our results say nothing about products that were recalled in one country alone.
+
+Our precision estimates rest on one hundred hand-checked pairs, labelled with AI assistance and verified against the full record text. Even the high-confidence interval of 83 to 100\% allows for some errors, and the tail check confirms that they exist. Real twins that blocking misses are invisible to us, although blocking recall on labelled pairs suggests that few are lost. The results cover consumer products in three jurisdictions between 2015 and 2026, and the EU matches come from a model trained on North American data, so they are best read as a careful first estimate rather than a census. Finally, we describe timing, not its causes: a later recall may reflect a later launch, a different distributor or a slower investigation, and we cannot distinguish these here.
+
+The most useful next step is to hand-check several hundred more pairs, particularly in the EU, and to train a separate EU model that requires brands to agree. Beyond that, we would like to compare our approach with pre-trained language-model matchers such as Ditto \citep{li2020ditto}, to model the time to the second recall with survival analysis in the spirit of \citet{jibp2024liability}, to add the UK and Australia once their data are available in bulk, and to look into why declared joint recalls became rarer after 2018.
+
+% =====================================================================
+\section{Demo and System}
+
+The dataset and code are publicly available at \url{https://github.com/AKSAATHWIK/EDS-Project}, and the Colab notebook can be opened at \url{https://colab.research.google.com/drive/1JZ8-2DHK-XNAq6j4tNKG4O6_A68cFEi0?usp=sharing}. The notebook downloads the dataset from the GitHub repository by itself and reproduces every table and figure in this paper in about ten minutes on a free Colab machine. To keep each file under GitHub's upload limit, every data file in the repository is stored compressed.
+
+The notebook follows the order of this paper. It begins with setup and data collection, covering the Canadian scraper, the link resolver and the EU parser, then cleans and structures the records and takes a first look at the data. The matching part covers the baselines, the three models, the ablations and the feature importance, and it is followed by the lag analysis with its robustness checks, the European extension and the hand check. The notebook ends by saving the processed dataset. Setting a single switch, \texttt{COLLECT\_FRESH}, makes it download the US data and scrape the Canadian pages again from the original sources, which takes about forty minutes; the EU exports come from the Safety Gate website as described in the Dataset section. The repository also holds the raw files, the processed tables described in Appendix~\ref{app:dictionary}, the hand-checked samples and a data card that sets out how the data were collected, what each field means, its limitations and its licences.
+
+% =====================================================================
+\section{Ethics Statement}
+
+All data in this study are public. US CPSC data are in the public domain, Health Canada data are released under the Open Government Licence -- Canada, and EU Safety Gate data are \copyright\ European Union and may be reused with acknowledgement. The records describe products and companies rather than individuals. Our scraper requested only public pages, paused between requests and identified itself, and for the EU we used the website's own export feature rather than its internal programming interface.
+
+The main risk we see lies in false matches. A wrong link could suggest that a company or a regulator was slow when it was not, and our own hand check shows that such errors concentrate among the most extreme lags. For this reason we report aggregate patterns, verify every individual case we name against the full record text and release the hand-checked samples so that others can audit our judgements. We also stress that our findings describe when warnings appeared, not who was responsible for any delay.
+
+% =====================================================================
+\section{Conclusion}
+
+Consumer products cross borders far more easily than the warnings about them. In this paper we linked US, Canadian and EU recall registers at the level of the individual product, using labels that the agencies themselves publish, and measured how far apart consumers in different countries are warned about the same dangerous product. Our study makes three main points. First, cross-register linking is feasible with a small and interpretable model, provided the evaluation tests whether the model can decline a match and guards against leakage and prior shift. Second, coordination decides timing: coordinated recalls are announced on the same day, whereas uncoordinated ones are a median of 26 days apart, with Canada usually later and no sign of improvement over a decade. Third, overlap with the EU is small, and there the national measure tends to come early while the EU-wide alert comes late. More broadly, the study shows that labels already present in public data can support careful supervised learning when the evaluation is designed around how those labels were produced. As more products are sold through online marketplaces that ship across borders, knowing when and where consumers are warned is becoming a pressing question for regulators everywhere.
+
+\section*{Acknowledgments}
+We thank the US Consumer Product Safety Commission, Health Canada and the European Commission for publishing their recall data openly. The analysis uses Python with pandas, NumPy, SciPy, scikit-learn, RapidFuzz, BeautifulSoup, defusedxml and matplotlib. An AI assistant was used to help write and debug the data-collection and analysis code, to collect data, to draft and edit the text of this paper and to label the one hundred hand-checked pairs, which were checked against full record text. All results are produced by the code in the released notebook.
+
+{\small
+\bibliographystyle{plainnat}
+\bibliography{references}
+}
+
+% =====================================================================
+\onecolumn
+\appendix
+\setcounter{secnumdepth}{1}
+\titleformat{\section}{\normalfont\large\bfseries\color{navy}}{Appendix \thesection.}{0.5em}{}
+
+\section{Data Dictionary}
+\label{app:dictionary}
+The notebook writes the processed tables to \texttt{dataset/processed/}; in the GitHub repository they are in \texttt{data/processed/}, compressed with gzip. Lists of barcodes and model numbers are stored as strings separated by semicolons.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Column & Description \\
+\midrule
+us\_id & CPSC recall number \\
+us\_date & recall date (YYYY-MM-DD) \\
+us\_title, us\_url & recall title and CPSC page \\
+us\_company, us\_product & company and product phrase parsed from the title \\
+us\_names, us\_type & product names and product types \\
+us\_desc & description and product names (the text used for matching) \\
+us\_hazard & title and hazard descriptions \\
+us\_upcs, us\_models & normalised barcodes and model-number tokens \\
+us\_origin & countries of manufacture \\
+us\_ca\_links & links to Canadian notices (``in conjunction with'') \\
+us\_any\_joint & 1 if any partner-agency link exists \\
+\bottomrule
+\end{tabularx}
+\caption{\texttt{us\_recalls.csv} (3,761 rows): one row per US CPSC recall since 2015.}
+\label{tab:dictus}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Column & Description \\
+\midrule
+ca\_nid & Health Canada notice identifier \\
+ca\_date & recall date (newer pages) or starting date (older pages), otherwise the posting date \\
+ca\_title, ca\_url, ca\_slug & title, page URL and URL slug \\
+ca\_brands, ca\_companies & brand(s), and companies with their roles (manufacturer, importer, distributor, retailer) \\
+ca\_product & product phrase parsed from the title \\
+ca\_affected & ``Affected products'' or ``Product description'' text plus table cells \\
+ca\_hazard & title plus ``Issue'' or ``Hazard identified'' text \\
+ca\_upcs, ca\_models & normalised barcodes and model-number tokens \\
+ca\_origin, ca\_category & place of origin and category \\
+ca\_layout & newer (modern) or older (legacy) page design \\
+ca\_joint\_us, ca\_mentions\_us & 1 if the page says the recall was joint with the US CPSC / mentions the CPSC at all \\
+\bottomrule
+\end{tabularx}
+\caption{\texttt{canada\_recalls.csv} (2,947 rows): one row per Canadian consumer-product recall.}
+\label{tab:dictca}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Column & Description \\
+\midrule
+case\_number, case\_year & Safety Gate case (e.g.\ A12/01425/24) and the year in its suffix \\
+publication\_date & earliest publication date observed \\
+alert\_url & link to the alert page \\
+category, product, brand, name, model, batch, barcode & product identification \\
+risk\_type, danger & risk category and description \\
+measures, measure\_dates, first\_measure\_date & measures taken and their dates of entry into force \\
+recall\_from\_end\_users & 1 if a measure is a recall of the product from end users \\
+company\_recall\_url, online\_trader & company recall page and online marketplace, where given \\
+notifying\_country, country\_of\_origin & notifying member state and origin \\
+type, level, record\_type, source\_file & consumer or professional; risk level; XML record type; export file \\
+\bottomrule
+\end{tabularx}
+\caption{\texttt{eu\_alerts.csv} (31,975 rows): one row per EU Safety Gate case.}
+\label{tab:dicteu}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+File & Contents \\
+\midrule
+joint\_recall\_links.csv (878) & declared joint pairs with both identifiers and dates \\
+candidate\_pairs.csv (37,628) & every short-listed US--Canada pair with the twelve features, the date gap, the blocking score, the label and whether the label is known \\
+predicted\_matches.csv (537) & accepted undeclared matches with probability, lag, both records' identifiers, dates, titles, URLs, category, origin and the Canadian joint flag \\
+eu\_predicted\_matches.csv (217) & accepted US/Canada--EU matches with probability, lag, the North American record, the EU case, dates, title, category, notifier and republished flag \\
+annotation\_labelled.csv (60) & hand-checked US--Canada sample: band, probability, lag, titles, dates, URLs, label, note and annotator \\
+annotation\_labelled\_eu.csv (40) & hand-checked EU sample with the same fields \\
+\bottomrule
+\end{tabularx}
+\caption{Link, candidate, prediction and annotation tables.}
+\label{tab:dictother}
+\end{table}
+
+\section{Parsing and Normalisation Rules}
+\label{app:parsing}
+
+Table~\ref{tab:layouts} shows where each field is found on the two Canadian page designs. All dates are converted to the ISO format: older pages write dates as ``October 27, 2021'', newer pages already use ISO, and the EU exports use day-month-year.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lXX@{}}
+\toprule
+Field & Newer (modern) layout & Older (legacy) layout \\
+\midrule
+recall date & ``Details'' box: Recall date (else Original published date) & top list: Starting date (else Posting date) \\
+category & ``Details'' box: Category & top list: Subcategory \\
+brand & ``Brand(s)'' box & not present (taken from the title) \\
+companies & ``Details'' box: Companies & ``Companies'' section \\
+units sold, period sold, origin & ``Background'' box & ``Number sold'', ``Time period sold'' and ``Place of origin'' sections \\
+product text & ``Affected products'' section & product names under ``Affected products'' plus ``Product description'' \\
+hazard text & ``Issue'' section & ``Hazard identified'' section \\
+tables & every table on the page (model, UPC and batch lists) & same \\
+joint flag & sentence containing ``joint recall'' that mentions the US CPSC & same \\
+\bottomrule
+\end{tabularx}
+\caption{Where each field is found in the two Canadian page layouts.}
+\label{tab:layouts}
+\end{table}
+
+\paragraph{Barcodes}
+Barcodes come from four places: the structured US barcode fields, columns of Canadian tables whose heading mentions UPC, GTIN, EAN or barcode, any 12- or 13-digit number in the Canadian text, and the EU barcode fields, which are split at commas, semicolons, slashes and spaces. In each case non-digits are removed, codes with 11 to 14 digits are kept and leading zeros are dropped.
+
+\paragraph{Model numbers}
+A candidate model number is an upper-case token of 4 to 25 characters made of letters, digits, hyphens, dots or slashes, containing at least one letter and one digit. After the separators are removed, tokens of 4 to 20 characters are kept. We then discard units (a number followed by V, W, mm, cm, ml, L, oz, lb, in, ft, mAh, A, Ah, Hz, kg, g, pc, pack, piece, inch, year, month and similar), coin and button batteries (CR, LR, SR, AG or BR followed by digits), years, short number--letter combinations and a short list of common strings such as COVID19, USB3, N95, F963 and 1080P. For matching, we also ignore tokens that are part of the company's own name and tokens that appear in more than three recalls of a register.
+
+\paragraph{Titles and hazards}
+US titles follow the pattern ``\emph{company} Recalls (or Announces, Expands, Reannounces, Issues) \emph{rest}'', and the product phrase is \emph{rest} up to ``Due to'', ``Because'' or a semicolon. Canadian product phrases are the title up to ``recalled'' or ``due to''. The primary hazard is the first matching group of keywords in the part of the US title after ``Due to''. The groups are checked in this order: fire and burn (fire, burn, overheat, flammable, explosion); choking and ingestion (choke, ingest, magnet, swallow); fall and tip-over; strangulation, suffocation and entrapment, including drowning and asphyxiation; laceration and injury (cut, pinch, crush, injury, impact); chemical, lead and poisoning, including phthalates and child-resistant packaging; and electric shock.
+
+\paragraph{Old Canadian links}
+Each link to \emph{healthycanadians.gc.ca} is requested with redirects followed, and the last part of the final address is matched to the current notice. The numbers in old addresses are never used.
+
+\section{Model Settings and EU Field Mapping}
+\label{app:settings}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Model & Settings \\
+\midrule
+logistic regression & standardised features; L2 penalty; balanced class weights; 2,000 iterations \\
+random forest & 400 trees; minimum leaf size 2; balanced subsample weights; seed 13 \\
+gradient boosting & histogram-based; 300 iterations; learning rate 0.05; seed 13 \\
+\bottomrule
+\end{tabularx}
+\caption{Classifiers and hyperparameters (scikit-learn 1.9), fixed before any test-set evaluation.}
+\label{tab:hyper}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Matcher input & EU Safety Gate fields \\
+\midrule
+brand / company & brand \\
+product phrase & name + product \\
+description & product + name + model + description \\
+model tokens & model + name \\
+barcode & barcode (may list several) \\
+hazard text & risk type + danger description \\
+origin & country of origin \\
+date & publication date (robustness check: first measure date) \\
+\bottomrule
+\end{tabularx}
+\caption{How EU fields are mapped onto the matcher's inputs.}
+\label{tab:eumap}
+\end{table}
+
+\section{Additional Tables}
+\label{app:tables}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Year & US CPSC & Health Canada & EU Safety Gate (non-vehicle) \\
+\midrule
+2015 & 305 & 255 & 1,631 \\
+2016 & 330 & 299 & 1,472 \\
+2017 & 280 & 247 & 1,566 \\
+2018 & 258 & 247 & 1,636 \\
+2019 & 241 & 240 & 1,628 \\
+2020 & 257 & 172 & 1,646 \\
+2021 & 219 & 253 & 1,493 \\
+2022 & 292 & 208 & 1,823 \\
+2023 & 324 & 257 & 2,963 \\
+2024 & 305 & 277 & 3,744 \\
+2025 & 420 & 252 & 4,181 \\
+2026 (to 28 Nov) & 530 & 240 & 3,243 \\
+\midrule
+total & 3,761 & 2,947 & 27,026 \\
+\bottomrule
+\end{tabular}
+\caption{Records per year in each register (US: recall date; Canada: recall or starting date; EU: non-vehicle alerts by publication date).}
+\label{tab:years}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Year & $n$ & Median [95\% CI] & CA $>$30 d \\
+\midrule
+2015 & 42 & 22.5 [15.0, 31.5] & 36\% \\
+2016 & 38 & 29.0 [18.5, 36.5] & 47\% \\
+2017 & 23 & 28.0 [22.0, 43.0] & 48\% \\
+2018 & 30 & 22.0 [4.0, 38.0] & 40\% \\
+2019 & 35 & 14.0 [0.0, 20.0] & 23\% \\
+2020 & 34 & 29.0 [7.5, 36.0] & 47\% \\
+2021 & 22 & 20.5 [6.0, 28.0] & 27\% \\
+2022 & 26 & 13.5 [0.0, 40.0] & 35\% \\
+2023 & 30 & 22.0 [9.5, 50.0] & 47\% \\
+2024 & 38 & 31.0 [26.5, 45.5] & 50\% \\
+2025 & 51 & 27.0 [20.0, 34.0] & 47\% \\
+2026 & 41 & 33.0 [20.0, 42.0] & 54\% \\
+\bottomrule
+\end{tabular}
+\caption{High-confidence undeclared US--Canada matches by year of the US recall.}
+\label{tab:byyear}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lXllr@{}}
+\toprule
+Register & Product & NA date & EU date & Lag (d) \\
+\midrule
+Canada & Black Diamond Recon LT avalanche transceiver & 2023-04-27 & 2025-04-15 & 719 \\
+Canada & Kluster magnetic game (Borderline Editions) & 2023-12-29 & 2025-08-21 & 601 \\
+US & Apple 15-inch MacBook Pro (battery) & 2019-06-27 & 2020-07-27 & 396 \\
+US & BRP Ski-Doo snowmobiles & 2019-05-02 & 2020-02-12 & 286 \\
+Canada & IKEA BLÅVINGAD fishing game & 2023-03-21 & 2023-07-27 & 128 \\
+Canada & Build-A-Bear Heartwarming Hugs Bear & 2026-04-30 & 2026-06-23 & 54 \\
+US & NVIDIA SHIELD tablet (identical serial range) & 2015-07-31 & 2015-09-04 & 35 \\
+US & Dreamgro Lullaby travel soother & 2024-11-07 & 2024-06-25 & $-$135 \\
+US & TheKiddoSpace children's sensory swing & 2026-02-26 & 2025-10-01 & $-$148 \\
+\bottomrule
+\end{tabularx}
+\caption{Long North America--EU gaps confirmed by brand and product name (EU publication date minus North American date). Of the ten largest raw gaps among high-confidence matches, only the first two rows are clearly the same product; the others paired different generic smoke alarms, hoverboards, badminton sets and emergency lights.}
+\label{tab:eucases}
+\end{table}
+
+\needspace{0.7\textheight}
+\section{Errors Found in the Hand Check}
+\label{app:errors}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lXX@{}}
+\toprule
+Sample (band) & Pair & Why it is wrong \\
+\midrule
+US--CA (low) & Walgreens Disney Winnie the Pooh rattle sets / Imports Dragon Winnie the Pooh plush & different products and sellers \\
+US--CA (low) & Novel Laboratories zolpidem blister packs / FRAM G2 fuel filter & unrelated \\
+US--CA (low) & Rite Aid handheld fans / Trusted USB fan 831 & different products \\
+US--CA (low) & Foiresoft zebra blinds / Les stores Ameuriq zebra blinds & same type, different brand \\
+US--CA (low) & BioLite BaseLantern / Taizhou Hongpeng seasonal lights & different products \\
+US--CA (low) & The Company Store children's robes / Boutique Québec Jouet bathrobes & different brands \\
+US--CA (low) & Fred Meyer hooded sweatshirts / Armor-kids hooded sweatshirt & different brands \\
+US--CA (low) & Nuby stroller fans / INFANS stroller & different products \\
+US--CA (low) & Swix junior jackets (BRAV) / various children's jackets & different products \\
+US--CA (low) & LShome smoke alarms / PGST and GauTone smoke alarms & same type, different brand \\
+US--CA (low) & Samurai mini smoke alarms / Wolf Shield smoke alarm & same type, different brand \\
+US--CA (low) & Sun wintergreen essential oils / Young Living moisturizer & different products \\
+US--CA (low) & Stelpro Sonoma wall fan heaters / Stelpro construction heaters & same brand, different product \\
+US--CA (low) & KC mini laser-pointer keychains / JD-303 laser pointers & different products \\
+US--CA (low) & Rooms To Go Patmos chaise / SERBI rattan lounge chair & different products \\
+US--CA (low) & Camp Chef portable stoves / Red Mountain Valley camp stoves & different brands \\
+US--CA (low) & LS Import push toys / Tolo Twist and Turn rattle & different products \\
+US--CA (low) & Bokser Home mattress pads / Boréal Shikibuton mattress & different products \\
+US--CA (low) & VEVOR baby loungers / Zoomie Kids and VEVOR loungers & same brand; model lists differ \\
+US--CA (mid) & CHZHVAN smoke/CO detector / Modofo 5-in-1 detector & same type, different brand \\
+US--CA (mid) & Kidde TruSense alarms / unbranded combination detector & different products \\
+US--CA (mid) & Zeno infant walkers / Plastimyr baby walkers & different brands \\
+US--CA (mid) & Y'all Can DIY bioethanol fuel / e-NRG bioethanol fuel & different brands \\
+US--CA (mid) & Greatale self-feeding pillows / generic self-feeding devices warning & different products \\
+US--CA (mid) & Anker PowerCore A1263 / Anker MagGo A1642 & same brand, different model \\
+US--CA (mid) & Helmets R Us Rollerblade helmets / CKX Titan and Mission helmets & different products \\
+US--CA (mid) & Skechers gift-set bracelet / Unicorn bracelet gift box & different products \\
+US--CA (mid) & YGJT baby loungers / FFQRLP baby lounger & different brands \\
+US--CA (mid) & Five Below tabletop fire pits / Nordic Flame fire pit & different brands \\
+US--CA (mid) & Persilux zebra blinds / HT Blinds zebra blinds & different brands \\
+US--CA (mid) & Valco Baby Snap Duo Trend strollers / Valco Baby Trend bassinets & same brand, different product \\
+EU & Foniq Atom microphone / Satzuma karaoke microphone & different brands \\
+EU & HOME FRAGRANCE reed diffusers / Tipperary Crystal reed diffuser & different brands \\
+EU & DigitDots magnetic balls / generic magnetic balls & different sellers \\
+EU & ABC Trading squishy dumplings / generic squishy dumplings & not confirmable as the same item \\
+EU & generic magnetic dartboard / Safety Magnetic Dartboard & different barcodes and models \\
+EU & 3\,mm magnet balls / Bimivo 5\,mm magnet balls & different products \\
+EU & Sonic Smart Wheels hoverboards / unbranded W2-6 hoverboard & different models \\
+\bottomrule
+\end{tabularx}
+\caption{Every error in the hand-checked samples, with the reason it was judged wrong.}
+\label{tab:errors}
+\end{table}
+
+\section{Reproducing the Results}
+Everything in this paper can be reproduced from the released notebook, which is generated from the same scripts we used during the project, so the two cannot drift apart. The raw collected files are included, so no data need to be collected again. The US and Canadian data can still be re-collected from the original sources, while the EU exports have to be repeated through the Safety Gate website. A random seed of 13 is used for the models, the bootstrap and the hand-check samples. The train--test split falls on 1 January 2023, and cross-validation is grouped by US recall. Hyperparameters are listed in Table~\ref{tab:hyper}, and decision thresholds are chosen out-of-fold. The notebook takes about ten minutes on an ordinary computer, and re-scraping Canada takes about thirty-five. We used Python 3.14 with pandas 3.1, scikit-learn 1.9, RapidFuzz 3.14, BeautifulSoup 4.15, SciPy 1.18 and matplotlib 3.11.
+
+\end{document}

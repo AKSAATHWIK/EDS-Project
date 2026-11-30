@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+# created when the notebook is run from a clone of this repository
+notebook/dataset/
+notebook/outputs/
+dataset/
+outputs/
